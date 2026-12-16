@@ -27,6 +27,7 @@
 #ifdef MISTER_NATIVE_VIDEO
 #include <dlfcn.h>
 #include <libgen.h>
+#include "mister/present_egl.h"
 #include "mister/native_video_writer.h"
 #include "mister/frame_capture.h"
 #include "mister/draw_trace.h"
@@ -636,6 +637,13 @@ static void crash_handler(int sig, siginfo_t *info, void *ctx)
     raise(sig);
 }
 
+#ifdef MISTER_NATIVE_VIDEO
+static int g_egl_w, g_egl_h;                      // GMLOADER_PRESENT=egl (mister/present_egl.h)
+static EGLDisplay g_egl_dpy;
+static EGLSurface g_egl_surf;
+static EGLBoolean (*g_egl_swap)(EGLDisplay, EGLSurface);
+#endif
+
 int main(int argc, char *argv[])
 {
     // Pre-warm the unwinder and cache the PIE load base BEFORE anything can
@@ -1055,6 +1063,12 @@ int main(int argc, char *argv[])
                 if (pbh <= 0 || pbh > MISTER_HEIGHT) pbh = MISTER_HEIGHT;
             }
         }
+        if (Present_EGL()) {     // the picture's own size: the core scales it to the screen
+            const char *rw = getenv("GMLOADER_RENDER_W"), *rh = getenv("GMLOADER_RENDER_H");
+            pbw = rw && atoi(rw) > 0 ? atoi(rw) : 320;
+            pbh = rh && atoi(rh) > 0 ? atoi(rh) : 240;
+            g_egl_w = pbw; g_egl_h = pbh;
+        }
         EGLint pbuf_attribs[] = { EGL_WIDTH, pbw, EGL_HEIGHT, pbh, EGL_NONE };
         EGLSurface egl_surf = pfnCreatePbuf(egl_dpy, egl_cfg, pbuf_attribs);
         if (egl_surf == EGL_NO_SURFACE) { fatal_error("eglCreatePbufferSurface failed\n"); return -1; }
@@ -1064,6 +1078,8 @@ int main(int argc, char *argv[])
             return -1;
         }
 
+        g_egl_dpy = egl_dpy; g_egl_surf = egl_surf;
+        g_egl_swap = (EGLBoolean(*)(EGLDisplay, EGLSurface))dlsym(RTLD_DEFAULT, "eglSwapBuffers");
         warning("EGL headless context created: %d.%d, pbuffer %dx%d\n",
                 egl_major, egl_minor, pbw, pbh);
     }
@@ -1073,7 +1089,7 @@ int main(int argc, char *argv[])
     }
     SDL_Renderer* sdl_renderer = nullptr;
     SDL_Texture*  sdl_texture  = nullptr;
-    if (!NativeVideoWriter_IsActive()) {
+    if (!NativeVideoWriter_IsActive() && !Present_EGL()) {
         sdl_renderer = SDL_CreateRenderer(sdl_win, -1, SDL_RENDERER_SOFTWARE);
         if (!sdl_renderer)
             fatal_error("SDL_CreateRenderer failed: %s\n", SDL_GetError());
@@ -1129,6 +1145,12 @@ int main(int argc, char *argv[])
             break;
         SDL_GetWindowSize(sdl_win, &w, &h);
 #ifdef MISTER_NATIVE_VIDEO
+        if (Present_EGL()) {     // the driver waits for the screen's refresh in the swap
+            cont = RunnerJNILib::Process(env, 0, g_egl_w, g_egl_h, 0, 0, 0, 0, 0, 60);
+            if (RunnerJNILib::canFlip(env, 0)) g_egl_swap(g_egl_dpy, g_egl_surf);
+            CpuIsolate_Sweep();
+            continue;
+        }
         uint64_t _dt_p0 = DrawTrace_NowNs();
         cont = RunnerJNILib::Process(env, 0, Blitter_RenderW(), Blitter_RenderH(), 0, 0, 0, 0, 0,
                                      fcap_refresh_hz());

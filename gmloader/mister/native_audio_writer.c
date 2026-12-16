@@ -14,6 +14,7 @@
 //
 
 #include "native_audio_writer.h"
+#include "present_egl.h"
 
 #include <fcntl.h>
 #include <stdio.h>
@@ -43,6 +44,7 @@ bool NativeAudioWriter_Init(void) {
     /* GMLOADER_AUDIO_DDR points a host test at a regular file standing in for
      * the /dev/mem region; on device the real physical region is mapped. */
     const char *override_path = getenv("GMLOADER_AUDIO_DDR");
+    if (Present_EGL() && !(override_path && *override_path)) return false;
     off_t off;
     if (override_path && *override_path) {
         mem_fd = open(override_path, O_RDWR);
