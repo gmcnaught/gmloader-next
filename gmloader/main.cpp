@@ -864,7 +864,7 @@ int main(int argc, char *argv[])
     // Audio and joystick still go through real drivers.
 #ifdef MISTER_NATIVE_VIDEO
     setenv("SDL_VIDEODRIVER", "dummy", 0);
-    setenv("SDL_AUDIODRIVER", "dummy", 0);
+    setenv("SDL_AUDIODRIVER", Present_EGL() ? "alsa" : "dummy", 0);
     warning("DBG: SDL_VIDEODRIVER=dummy for MISTER_NATIVE_VIDEO\n");
 #endif
 
@@ -872,7 +872,9 @@ int main(int argc, char *argv[])
     // The FPGA owns the audio path; MiSTer's Linux has no sound card. Pin SDL
     // to the dummy driver so SDL_Init can neither fail for want of a device
     // nor grab one, then bring the DDR ring up.
-    setenv("SDL_AUDIODRIVER", "dummy", 1);
+    // (GMLOADER_PRESENT=egl: sound goes through Linux, whose ring /dev/MrAudio
+    // the MiSTer framework plays; ALSA's default device ends there.)
+    if (!Present_EGL()) setenv("SDL_AUDIODRIVER", "dummy", 1);
 #endif
 
     // Initialize SDL with video, audio, joystick, and controller support
