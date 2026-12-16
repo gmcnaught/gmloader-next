@@ -139,6 +139,9 @@ void hook_arm(so_module *mod, uintptr_t addr, uintptr_t dst) {
     trampoline[0] = LDR_OFFS(PC, PC, -0x4); // LDR PC, [PC, #-0x4]
     trampoline[1] = dst;                    // .dw dst
     memcpy((void *)trampoline_addr, trampoline, sizeof(trampoline));
+    // A hook may be called before so_flush_caches (patch_libyoyo calls Function_Add through its own):
+    // without this the CPU still fetches the zeros that were here and runs on into the ELF header.
+    __builtin___clear_cache((void *)trampoline_addr, (void *)(trampoline_addr + sizeof(trampoline)));
   }
   else {
     // Unsafe 2 dword backup strategy - clobbers instructions of stubbed
