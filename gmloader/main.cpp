@@ -1084,6 +1084,22 @@ int main(int argc, char *argv[])
         g_egl_swap = (EGLBoolean(*)(EGLDisplay, EGLSurface))dlsym(RTLD_DEFAULT, "eglSwapBuffers");
         warning("EGL headless context created: %d.%d, pbuffer %dx%d\n",
                 egl_major, egl_minor, pbw, pbh);
+        if (Present_EGL()) {
+            // Which driver Mesa picked. On a core that is not the ES2 profile's,
+            // Mesa falls back to softpipe: the game would run and draw nowhere.
+            // GMLOADER_EGL_RENDERER names a substring the renderer must contain.
+            typedef const unsigned char *(*GetStringFn)(unsigned int);
+            GetStringFn gs = (GetStringFn)dlsym(RTLD_DEFAULT, "glGetString");
+            const char *ren = gs ? (const char *)gs(0x1F01 /* GL_RENDERER */) : nullptr;
+            warning("EGL renderer: %s\n", ren ? ren : "(unknown)");
+            const char *want = getenv("GMLOADER_EGL_RENDERER");
+            if (want && *want && (!ren || !strstr(ren, want))) {
+                fatal_error("EGL renderer is '%s', not '%s': the loaded core is not the one this "
+                            "install draws with (reload the core from its _Other entry)\n",
+                            ren ? ren : "(unknown)", want);
+                return -1;
+            }
+        }
     }
 
     if (!NativeVideoWriter_Init()) {
