@@ -1,4 +1,5 @@
 #include "joy_ddr_reader.h"
+#include "present_egl.h"
 
 #include <sys/mman.h>
 #include <fcntl.h>
@@ -22,6 +23,7 @@ bool JoyDdr_Init(void) {
     /* GMLOADER_JOY_DDR points a host test at a regular file standing in for
      * the /dev/mem region; on device the real physical region is mapped. */
     const char *override_path = getenv("GMLOADER_JOY_DDR");
+    if (Present_EGL() && !(override_path && *override_path)) return false;
     int fd;
     off_t off;
     if (override_path && *override_path) {

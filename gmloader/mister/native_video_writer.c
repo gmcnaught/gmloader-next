@@ -16,6 +16,7 @@
 #ifdef MISTER_NATIVE_VIDEO
 
 #include "native_video_writer.h"
+#include "present_egl.h"
 
 #include <fcntl.h>
 #include <stdint.h>
@@ -49,6 +50,7 @@ static int              active_buf  = 0;
 
 bool NativeVideoWriter_Init(void)
 {
+    if (Present_EGL()) return false;
     mem_fd = open("/dev/mem", O_RDWR | O_SYNC);
     if (mem_fd < 0) {
         return false;
